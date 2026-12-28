@@ -32,6 +32,10 @@ add_subdirectory("${_mln}" EXCLUDE_FROM_ALL)
 include(compilerconfig)
 include(defaults)
 include(helpers)
+if(WIN32)
+  # The vcpkg toolchain's CMAKE_PREFIX_PATH variable hides the cached one holding the OBS dependencies
+  list(APPEND CMAKE_PREFIX_PATH $CACHE{CMAKE_PREFIX_PATH})
+endif()
 
 add_library(${CMAKE_PROJECT_NAME} MODULE)
 
