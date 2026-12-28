@@ -27,7 +27,9 @@ else()
     set(MLN_WITH_EGL ON)
   endif()
 endif()
+set(CMAKE_COMPILE_WARNING_AS_ERROR OFF) # The CI presets enable it globally; it should only apply to the plugin
 add_subdirectory("${_mln}" EXCLUDE_FROM_ALL)
+unset(CMAKE_COMPILE_WARNING_AS_ERROR)
 
 include(compilerconfig)
 include(defaults)
