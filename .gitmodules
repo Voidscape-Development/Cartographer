@@ -1,0 +1,3 @@
+[submodule "deps/maplibre-native"]
+	path = deps/maplibre-native
+	url = https://github.com/maplibre/maplibre-native.git

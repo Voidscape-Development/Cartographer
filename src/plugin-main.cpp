@@ -1,6 +1,6 @@
 /*
-Plugin Name
-Copyright (C) <Year> <Developer> <Email Address>
+Cartographer - stylized map sources for OBS Studio
+Copyright (C) 2026 Voidscape Development
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -16,19 +16,31 @@ You should have received a copy of the GNU General Public License along
 with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
+#include "map-renderer.hpp"
+#include "map-source.hpp"
+
 #include <obs-module.h>
 #include <plugin-support.h>
+#include <util/platform.h>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
 bool obs_module_load(void)
 {
+	char *directory = obs_module_config_path("");
+	os_mkdirs(directory);
+	bfree(directory);
+	char *cache = obs_module_config_path("tiles.db"); // MapLibre's persistent tile cache, also used offline
+	startRenderer(cache);
+	bfree(cache);
+	registerMapSource();
 	obs_log(LOG_INFO, "plugin loaded successfully (version %s)", PLUGIN_VERSION);
 	return true;
 }
 
 void obs_module_unload(void)
 {
+	stopRenderer();
 	obs_log(LOG_INFO, "plugin unloaded");
 }
