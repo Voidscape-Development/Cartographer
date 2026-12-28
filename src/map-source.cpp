@@ -43,6 +43,10 @@ QJsonObject mapSourceSettings(obs_data_t *settings)
 	const QJsonObject set = QJsonDocument::fromJson(obs_data_get_json(settings)).object();
 	for (auto it = set.begin(); it != set.end(); ++it)
 		merged[it.key()] = it.value();
+	// Hand-edited or imported settings must not reach MapLibre out of range
+	merged["width"] = qBound(16, merged["width"].toInt(), 8192);
+	merged["height"] = qBound(16, merged["height"].toInt(), 8192);
+	merged["lat"] = qBound(-85.0, merged["lat"].toDouble(), 85.0);
 	return merged;
 }
 

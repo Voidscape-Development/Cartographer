@@ -342,6 +342,7 @@ void MapEditor::search(const QString &query)
 	url.setQuery(QUrlQuery{{"format", "jsonv2"}, {"limit", "8"}, {"addressdetails", "1"}, {"q", query}});
 	QNetworkRequest request(url);
 	request.setHeader(QNetworkRequest::UserAgentHeader, QString("Cartographer-OBS/%1").arg(PLUGIN_VERSION));
+	request.setTransferTimeout(10000);
 	status->setText("Searching…");
 	QNetworkReply *reply = network.get(request);
 	connect(reply, &QNetworkReply::finished, this, [this, reply] {

@@ -7,6 +7,7 @@
 #include <mln/map/map.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
+#include <mln/storage/network_status.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/logging.hpp>
@@ -145,50 +146,84 @@ QImage drawOverlay(const QJsonObject &s)
 	return overlay;
 }
 
+QImage renderMap(mln::util::RunLoop &loop, const QJsonObject &s, mln::Seconds limit)
+{
+	{ // Fail here if no GPU context can be created: inside a Map the same error is fatal, thrown from destructors
+		const auto probe = mln::gfx::HeadlessBackend::Create();
+		mln::gfx::BackendScope scope(*probe->getRendererBackend());
+	}
+	const auto ratio = float(overscan(s));
+	mln::HeadlessFrontend frontend({uint32_t(s["width"].toInt()), uint32_t(s["height"].toInt())}, ratio);
+	mln::Map map(
+		frontend, mln::MapObserver::nullObserver(),
+		mln::MapOptions().withMapMode(mln::MapMode::Static).withSize(frontend.getSize()).withPixelRatio(ratio),
+		mln::ResourceOptions().withCachePath(cachePath).withMaximumCacheSize(1024ull << 20));
+	map.getStyle().loadJSON(buildStyle(s).toStdString());
+	map.jumpTo(mln::CameraOptions()
+			   .withCenter(mln::LatLng{s["lat"].toDouble(), s["lon"].toDouble()})
+			   .withZoom(s["zoom"].toDouble())
+			   .withBearing(s["bearing"].toDouble())
+			   .withPitch(s["pitch"].toDouble()));
+
+	bool finished = false;
+	std::exception_ptr error;
+	mln::PremultipliedImage image;
+	map.renderStill([&](std::exception_ptr e) {
+		try { // The frame is only readable here; nothing may throw through MapLibre's run loop
+			if (!(error = e))
+				image = frontend.readStillImage();
+		} catch (...) {
+			error = std::current_exception();
+		}
+		finished = true;
+		loop.stop();
+	});
+	mln::util::Timer timeout; // Tiles that cannot be fetched would otherwise retry forever
+	timeout.start(limit, mln::Duration::zero(), [&] { loop.stop(); });
+	loop.run();
+	if (!finished)
+		throw std::runtime_error("Timed out loading map data (offline and not cached yet?)");
+	if (error)
+		std::rethrow_exception(error);
+
+	QImage result = QImage(image.data.get(), int(image.size.width), int(image.size.height), int(image.stride()),
+			       QImage::Format_RGBA8888_Premultiplied)
+				.copy();
+	drawMarkers(result, s, frontend, ratio);
+	return result;
+}
+
 RenderResult render(mln::util::RunLoop &loop, const QJsonObject &s)
 {
+	// Text-only changes reuse the last map, so typing a title does not redraw it
+	static QJsonObject cachedKey;
+	static QImage cachedMap;
+	QJsonObject key = s;
+	for (const char *textOnly :
+	     {"title", "subtitle", "show_text", "show_coords", "text_pos", "fade", "show_attribution"})
+		key.remove(textOnly);
+
 	RenderResult result;
 	try {
-		{ // Fail here if no GPU context can be created: inside a Map the same error is fatal, thrown from destructors
-			const auto probe = mln::gfx::HeadlessBackend::Create();
-			mln::gfx::BackendScope scope(*probe->getRendererBackend());
+		if (key != cachedKey) {
+			try {
+				cachedMap = renderMap(loop, s, mln::Seconds(45));
+			} catch (const std::exception &e) {
+				// MapLibre revalidates cached data on every load, so without a connection even cached areas
+				// fail. In offline mode it serves the cache as is, which works if the whole view is cached.
+				const std::runtime_error online(e.what());
+				mln::NetworkStatus::Set(mln::NetworkStatus::Status::Offline);
+				try {
+					cachedMap = renderMap(loop, s, mln::Seconds(5));
+				} catch (...) {
+					mln::NetworkStatus::Set(mln::NetworkStatus::Status::Online);
+					throw online;
+				}
+				mln::NetworkStatus::Set(mln::NetworkStatus::Status::Online);
+			}
+			cachedKey = key;
 		}
-		const auto ratio = float(overscan(s));
-		mln::HeadlessFrontend frontend({uint32_t(s["width"].toInt()), uint32_t(s["height"].toInt())}, ratio);
-		mln::Map map(frontend, mln::MapObserver::nullObserver(),
-			     mln::MapOptions()
-				     .withMapMode(mln::MapMode::Static)
-				     .withSize(frontend.getSize())
-				     .withPixelRatio(ratio),
-			     mln::ResourceOptions().withCachePath(cachePath).withMaximumCacheSize(1024ull << 20));
-		map.getStyle().loadJSON(buildStyle(s).toStdString());
-		map.jumpTo(mln::CameraOptions()
-				   .withCenter(mln::LatLng{s["lat"].toDouble(), s["lon"].toDouble()})
-				   .withZoom(s["zoom"].toDouble())
-				   .withBearing(s["bearing"].toDouble())
-				   .withPitch(s["pitch"].toDouble()));
-
-		bool finished = false;
-		std::exception_ptr error;
-		mln::PremultipliedImage image;
-		map.renderStill([&](std::exception_ptr e) {
-			if (!(error = e))
-				image = frontend.readStillImage(); // Only valid until the frame is released
-			finished = true;
-			loop.stop();
-		});
-		mln::util::Timer timeout; // Tiles that cannot be fetched would otherwise retry forever
-		timeout.start(mln::Seconds(45), mln::Duration::zero(), [&] { loop.stop(); });
-		loop.run();
-		if (!finished)
-			throw std::runtime_error("Timed out loading map data (offline and not cached yet?)");
-		if (error)
-			std::rethrow_exception(error);
-
-		result.map = QImage(image.data.get(), int(image.size.width), int(image.size.height),
-				    int(image.stride()), QImage::Format_RGBA8888_Premultiplied)
-				     .copy();
-		drawMarkers(result.map, s, frontend, ratio);
+		result.map = cachedMap;
 		result.overlay = drawOverlay(s);
 	} catch (const std::exception &e) {
 		result.error = e.what();
