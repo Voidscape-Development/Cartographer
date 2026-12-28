@@ -68,7 +68,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Linux)
   # Keep the statically linked MapLibre symbols private to the plugin
   target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,--exclude-libs,ALL)
 endif()
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES AUTOMOC ON CXX_STANDARD 20)
+set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES CXX_STANDARD 20)
 
 target_sources(
   ${CMAKE_PROJECT_NAME}
