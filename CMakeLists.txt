@@ -2,11 +2,32 @@ cmake_minimum_required(VERSION 3.28...3.30)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCOPE)
 
+set(_mln "${CMAKE_CURRENT_SOURCE_DIR}/deps/maplibre-native")
+if(CMAKE_HOST_WIN32)
+  # MapLibre Native resolves its Windows dependencies (curl, libuv, image codecs) through its vendored vcpkg
+  set(VCPKG_OVERLAY_TRIPLETS "${_mln}/platform/windows/vendor/vcpkg-custom-triplets")
+  set(VCPKG_TARGET_TRIPLET x64-windows)
+  set(CMAKE_TOOLCHAIN_FILE "${_mln}/platform/windows/vendor/vcpkg/scripts/buildsystems/vcpkg.cmake")
+endif()
+
 project(${_name} VERSION ${_version})
 
-option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" OFF)
-option(ENABLE_QT "Use Qt functionality" OFF)
-option(ENABLE_BUILD_LEGACY "Enable legacy build" ON)
+# MapLibre Native is added before the OBS compiler configuration so it builds with its own warning flags
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(BUILD_TESTING OFF)
+set(MLN_WITH_GLFW OFF)
+set(MLN_WITH_WERROR OFF)
+set(MLN_WITH_RTTI ON)
+set(MLN_USE_BUILTIN_ICU ON)
+if(APPLE)
+  set(MLN_WITH_METAL ON)
+else()
+  set(MLN_WITH_OPENGL ON)
+  if(NOT WIN32)
+    set(MLN_WITH_EGL ON)
+  endif()
+endif()
+add_subdirectory("${_mln}" EXCLUDE_FROM_ALL)
 
 include(compilerconfig)
 include(defaults)
@@ -15,26 +36,24 @@ include(helpers)
 add_library(${CMAKE_PROJECT_NAME} MODULE)
 
 find_package(libobs REQUIRED)
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
-
-if(ENABLE_FRONTEND_API)
-  find_package(obs-frontend-api REQUIRED)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::obs-frontend-api)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
+target_link_libraries(
+  ${CMAKE_PROJECT_NAME}
+  PRIVATE OBS::libobs Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Mapbox::Map
+)
+target_compile_options(
+  ${CMAKE_PROJECT_NAME}
+  PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
+)
+if(CMAKE_SYSTEM_NAME STREQUAL Linux)
+  # Keep the statically linked MapLibre symbols private to the plugin
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,--exclude-libs,ALL)
 endif()
+set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES AUTOMOC ON CXX_STANDARD 20)
 
-if(ENABLE_QT)
-  find_package(Qt6 COMPONENTS Widgets Core)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets)
-  target_compile_options(
-    ${CMAKE_PROJECT_NAME}
-    PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
-  )
-  set_target_properties(
-    ${CMAKE_PROJECT_NAME}
-    PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON
-  )
-endif()
-
-target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/plugin-main.c)
+target_sources(
+  ${CMAKE_PROJECT_NAME}
+  PRIVATE src/plugin-main.cpp src/map-style.cpp src/map-renderer.cpp src/map-source.cpp src/map-editor.cpp
+)
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
