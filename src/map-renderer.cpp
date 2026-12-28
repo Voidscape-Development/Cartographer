@@ -65,7 +65,7 @@ void drawMarkers(QImage &map, const QJsonObject &s, mln::HeadlessFrontend &front
 	QPainter p(&map);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setFont(font(s, unit * 2.2, 0, QFont::DemiBold));
-	for (const QJsonValue &value : s["markers"].toArray()) {
+	for (const QJsonValue value : s["markers"].toArray()) {
 		const QJsonObject m = value.toObject();
 		const auto px =
 			frontend.pixelForLatLng({qBound(-85.0, m["lat"].toDouble(), 85.0), m["lon"].toDouble()});

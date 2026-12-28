@@ -349,7 +349,7 @@ void MapEditor::search(const QString &query)
 		reply->deleteLater();
 		auto *results = findChild<QListWidget *>("results");
 		results->clear();
-		for (const QJsonValue &place : QJsonDocument::fromJson(reply->readAll()).array())
+		for (const QJsonValue place : QJsonDocument::fromJson(reply->readAll()).array())
 			(new QListWidgetItem(place["display_name"].toString(), results))
 				->setData(Qt::UserRole, place.toObject());
 		results->setVisible(results->count() > 0);
