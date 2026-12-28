@@ -174,15 +174,17 @@ static void render(void *data, gs_effect_t *)
 	gs_enable_framebuffer_srgb(srgb);
 }
 
-static obs_properties_t *properties(void *)
+static obs_properties_t *properties(void *data)
 {
 	obs_properties_t *props = obs_properties_create();
-	obs_properties_add_button(props, "edit", obs_module_text("OpenEditor"),
-				  [](obs_properties_t *, obs_property_t *, void *data) {
-					  // The properties dialog keeps the source alive while this modal editor is open
-					  MapEditor(get(data)->source, QApplication::activeWindow()).exec();
-					  return false;
-				  });
+	obs_properties_add_button2(
+		props, "edit", obs_module_text("OpenEditor"),
+		[](obs_properties_t *, obs_property_t *, void *data) {
+			// The properties dialog keeps the source alive while this modal editor is open
+			MapEditor(get(data)->source, QApplication::activeWindow()).exec();
+			return false;
+		},
+		data);
 	return props;
 }
 
