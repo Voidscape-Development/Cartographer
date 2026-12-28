@@ -56,6 +56,12 @@ add_library(${CMAKE_PROJECT_NAME} MODULE)
 
 find_package(libobs REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+  # Qt's OpenGL wrapper still links the AGL framework, which the macOS 26 SDK no longer ships
+  get_target_property(_gl_libraries WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+  list(FILTER _gl_libraries EXCLUDE REGEX "AGL")
+  set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES INTERFACE_LINK_LIBRARIES "${_gl_libraries}")
+endif()
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
   PRIVATE OBS::libobs Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Mapbox::Map
