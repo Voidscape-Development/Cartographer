@@ -31,6 +31,19 @@ set(CMAKE_COMPILE_WARNING_AS_ERROR OFF) # The CI presets enable it globally; it 
 add_subdirectory("${_mln}" EXCLUDE_FROM_ALL)
 unset(CMAKE_COMPILE_WARNING_AS_ERROR)
 
+# The OBS Xcode attributes are project-wide, so the error setting has to be lifted per MapLibre target
+function(_allow_warnings directory)
+  get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+  if(targets)
+    set_target_properties(${targets} PROPERTIES XCODE_ATTRIBUTE_GCC_TREAT_WARNINGS_AS_ERRORS NO)
+  endif()
+  get_property(subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+  foreach(subdirectory IN LISTS subdirectories)
+    _allow_warnings("${subdirectory}")
+  endforeach()
+endfunction()
+_allow_warnings("${_mln}")
+
 include(compilerconfig)
 include(defaults)
 include(helpers)
