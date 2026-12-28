@@ -59,9 +59,9 @@ QFont font(const QJsonObject &s, double pixels, double spacing = 0, int weight =
 	return f;
 }
 
-void drawMarkers(QImage &map, const QJsonObject &s, mln::HeadlessFrontend &frontend, double ratio)
+void drawMarkers(QImage &map, const QJsonObject &s, mln::HeadlessFrontend &frontend)
 {
-	const double unit = qMin(s["width"].toInt(), s["height"].toInt()) / 100.0 * ratio;
+	const double unit = qMin(s["width"].toInt(), s["height"].toInt()) / 100.0;
 	QPainter p(&map);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setFont(font(s, unit * 2.2, 0, QFont::DemiBold));
@@ -69,7 +69,7 @@ void drawMarkers(QImage &map, const QJsonObject &s, mln::HeadlessFrontend &front
 		const QJsonObject m = value.toObject();
 		const auto px =
 			frontend.pixelForLatLng({qBound(-85.0, m["lat"].toDouble(), 85.0), m["lon"].toDouble()});
-		const QPointF at(px.x * ratio, px.y * ratio);
+		const QPointF at(px.x, px.y);
 		p.setPen(QPen(QColor(s["color_bg"].toString()), unit * 0.35));
 		p.setBrush(QColor(s["color_marker"].toString()));
 		p.drawEllipse(at, unit, unit);
@@ -152,12 +152,13 @@ QImage renderMap(mln::util::RunLoop &loop, const QJsonObject &s, mln::Seconds li
 		const auto probe = mln::gfx::HeadlessBackend::Create();
 		mln::gfx::BackendScope scope(*probe->getRendererBackend());
 	}
-	const auto ratio = float(overscan(s));
-	mln::HeadlessFrontend frontend({uint32_t(s["width"].toInt()), uint32_t(s["height"].toInt())}, ratio);
-	mln::Map map(
-		frontend, mln::MapObserver::nullObserver(),
-		mln::MapOptions().withMapMode(mln::MapMode::Static).withSize(frontend.getSize()).withPixelRatio(ratio),
-		mln::ResourceOptions().withCachePath(cachePath).withMaximumCacheSize(1024ull << 20));
+	// Same zoom on a larger canvas: the framed view stays in the middle with extra area around it for the animation
+	const double extra = overscan(s);
+	mln::HeadlessFrontend frontend({uint32_t(s["width"].toInt() * extra), uint32_t(s["height"].toInt() * extra)},
+				       1);
+	mln::Map map(frontend, mln::MapObserver::nullObserver(),
+		     mln::MapOptions().withMapMode(mln::MapMode::Static).withSize(frontend.getSize()),
+		     mln::ResourceOptions().withCachePath(cachePath).withMaximumCacheSize(1024ull << 20));
 	map.getStyle().loadJSON(buildStyle(s).toStdString());
 	map.jumpTo(mln::CameraOptions()
 			   .withCenter(mln::LatLng{s["lat"].toDouble(), s["lon"].toDouble()})
@@ -189,7 +190,7 @@ QImage renderMap(mln::util::RunLoop &loop, const QJsonObject &s, mln::Seconds li
 	QImage result = QImage(image.data.get(), int(image.size.width), int(image.size.height), int(image.stride()),
 			       QImage::Format_RGBA8888_Premultiplied)
 				.copy();
-	drawMarkers(result, s, frontend, ratio);
+	drawMarkers(result, s, frontend);
 	return result;
 }
 
@@ -254,7 +255,9 @@ QImage RenderResult::preview() const
 {
 	if (map.isNull())
 		return {};
-	QImage image = map.scaled(overlay.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	QRect framed(QPoint(), overlay.size());
+	framed.moveCenter(map.rect().center());
+	QImage image = map.copy(framed);
 	QPainter(&image).drawImage(0, 0, overlay);
 	return image;
 }

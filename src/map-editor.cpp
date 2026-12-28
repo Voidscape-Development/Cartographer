@@ -502,8 +502,8 @@ QWidget *MapEditor::animationTab()
 			    {{"none", "None (static)"}, {"pan", "Slow pan"}, {"panzoom", "Slow pan and zoom"}}));
 	form->addRow("Speed", number("anim_speed", 0.1, 10, 0.1, 1));
 	form->addRow("Travel (%)", number("anim_amount", 5, 100, 5, 0));
-	auto *note = new QLabel("Motion plays in OBS; this preview shows the full rendered area. "
-				"The source zooms into it by the travel amount so there is room to drift.");
+	auto *note = new QLabel("Motion plays in OBS; this preview shows the framed view. "
+				"Travel is how much extra map is rendered around it for the motion to drift into.");
 	note->setWordWrap(true);
 	note->setEnabled(false);
 	form->addRow(note);

@@ -21,5 +21,5 @@ QStringList themeKeys(); // Settings that make up a saved theme
 void applyTheme(QJsonObject &settings, const Theme &theme);
 
 const QJsonObject &defaults();
-double overscan(const QJsonObject &settings); // Extra resolution rendered so the animation can pan/zoom
+double overscan(const QJsonObject &settings); // Canvas enlargement that gives the animation room to pan/zoom
 QByteArray buildStyle(const QJsonObject &settings);

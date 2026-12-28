@@ -153,7 +153,7 @@ static void render(void *data, gs_effect_t *)
 	if (!s->map)
 		return;
 
-	// The map is rendered zoomRange times larger than the output; the animation moves a window across it
+	// The map canvas is zoomRange times the output; the animation moves a window across it, 1:1 at its smallest
 	float size = 1, u = 0, v = 0;
 	if (s->anim != "none") {
 		const double t = s->time * s->speed;
@@ -161,7 +161,7 @@ static void render(void *data, gs_effect_t *)
 							 : s->zoomRange;
 		size = float(1 / zoom);
 		u = float((1 - size) * (0.5 + 0.5 * sin(t * 0.07)));
-		v = float((1 - size) * (0.5 + 0.5 * cos(t * 0.05)));
+		v = float((1 - size) * (0.5 + 0.5 * sin(t * 0.05)));
 	}
 
 	const bool srgb = gs_framebuffer_srgb_enabled();
